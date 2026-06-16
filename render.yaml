@@ -1,0 +1,50 @@
+# render.yaml — Render Infrastructure Blueprint
+# Deploy with: https://dashboard.render.com/blueprints
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: fingerling-counter-api
+    runtime: python
+    plan: free                        # Change to 'starter' if using PyTorch
+
+    # Build
+    buildCommand: pip install -r requirements.txt
+
+    # Start — uvicorn with a single worker (free tier = 0.1 vCPU)
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 30
+
+    # Health-check — Render will restart the service if this fails
+    healthCheckPath: /health
+
+    envVars:
+      # ── Model runtime ───────────────────────────────────────────────────────
+      - key: USE_ONNX
+        value: "true"           # set to "false" and switch to requirements-torch.txt for PyTorch
+
+      - key: MODEL_PATH
+        value: "models/best.onnx"
+
+      # Set MODEL_DOWNLOAD_URL to a direct-download link (S3, GDrive, HuggingFace)
+      # if your model is NOT committed to the repository.
+      # The API will download the file automatically at startup.
+      - key: MODEL_DOWNLOAD_URL
+        value: ""               # e.g. https://storage.googleapis.com/mybucket/best.onnx
+
+      # ── Detection thresholds ────────────────────────────────────────────────
+      - key: CONF_THRESHOLD
+        value: "0.35"
+
+      - key: IOU_THRESHOLD
+        value: "0.45"
+
+      # ── CORS — replace with your Vercel URL after deployment ───────────────
+      - key: ALLOWED_ORIGINS
+        value: "https://YOUR-APP.vercel.app"   # update this!
+
+      # ── Python / runtime ────────────────────────────────────────────────────
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+
+      - key: PYTHONUNBUFFERED
+        value: "1"

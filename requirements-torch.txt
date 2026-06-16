@@ -1,0 +1,35 @@
+# ============================================================
+#  requirements-torch.txt
+#  Use this INSTEAD of requirements.txt when running on
+#  Render Starter ($7/mo, 512 MB) or higher.
+#
+#  Estimated RAM at runtime: ~900 MB – 1.2 GB
+#  Set USE_ONNX=false in your Render environment variables.
+# ============================================================
+
+# --- Web framework ---
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.12
+pydantic==2.9.2
+
+# --- Computer vision ---
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+Pillow==10.4.0
+
+# --- PyTorch CPU-only (smaller wheel, no CUDA) ---
+# Render does not provide GPU on web services; CPU-only torch is mandatory.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.4.1+cpu
+torchvision==0.19.1+cpu
+
+# --- YOLO ---
+ultralytics==8.3.0
+
+# --- Utilities ---
+filterpy==1.4.5
+pyyaml==6.0.2
+requests==2.32.3
+scipy==1.14.1
+python-dotenv==1.0.1

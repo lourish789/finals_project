@@ -1,0 +1,25 @@
+# ============================================================
+#  Catfish Fingerling Counter — Production Requirements
+#  Target: Render Free Tier (ONNX Runtime — no PyTorch needed)
+#  Estimated RAM at runtime: ~100-150 MB
+# ============================================================
+
+# --- Web framework ---
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+python-multipart==0.0.12    # multipart/form-data file uploads
+pydantic==2.9.2
+
+# --- Computer vision ---
+opencv-python-headless==4.10.0.84   # headless = no GUI/Qt dependency (~30 MB)
+numpy==1.26.4
+Pillow==10.4.0
+
+# --- ONNX inference (replaces torch+ultralytics on free tier) ---
+onnxruntime==1.19.2         # CPU-only, ~12 MB wheel
+
+# --- Utilities ---
+pyyaml==6.0.2
+requests==2.32.3
+scipy==1.14.1               # used by existing tracker (optional if not using tracker)
+python-dotenv==1.0.1

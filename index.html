@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catfish Fingerling Counter</title>
+<style>
+/* ── Design tokens ─────────────────────────────────────────────────────────── */
+:root {
+  --bg-deep:    #0a1628;
+  --bg-panel:   #111f38;
+  --bg-card:    #162340;
+  --bg-hover:   #1c2e50;
+  --border:     rgba(0, 190, 210, 0.18);
+
+  --teal:       #00bed2;
+  --teal-dim:   rgba(0, 190, 210, 0.12);
+  --green:      #00e676;
+  --amber:      #ffbf00;
+  --orange:     #ff8c42;
+  --muted:      #8ba0b8;
+  --white:      #e8f0fe;
+  --danger:     #ff4f6e;
+  --success:    #00e676;
+
+  --radius:     10px;
+  --shadow:     0 4px 24px rgba(0,0,0,0.45);
+  --transition: 0.2s ease;
+
+  /* Label font — monospaced numbers for counts */
+  --font-body:  'Segoe UI', system-ui, sans-serif;
+  --font-mono:  'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+}
+
+/* ── Reset & base ──────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg-deep);
+  color: var(--white);
+  min-height: 100vh;
+  line-height: 1.55;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────────── */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 32px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100;
+}
+
+.logo {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 1.2rem; font-weight: 700; color: var(--teal);
+  letter-spacing: 0.02em;
+}
+.logo svg { width: 32px; height: 32px; }
+
+.header-meta { display: flex; align-items: center; gap: 16px; }
+
+.status-pill {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 12px;
+  border-radius: 50px;
+  font-size: 0.78rem; font-weight: 600;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  transition: var(--transition);
+}
+.status-pill .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted);
+  transition: var(--transition);
+}
+.status-pill.ok .dot   { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.status-pill.err .dot  { background: var(--danger); }
+
+.main-layout {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 24px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 28px 24px;
+}
+
+@media (max-width: 1024px) { .main-layout { grid-template-columns: 1fr; } }
+
+/* ── Cards ─────────────────────────────────────────────────────────────────── */
+.card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+}
+.card + .card { margin-top: 20px; }
+
+.card-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--teal);
+  margin-bottom: 18px;
+}
+
+/* ── Tabs ──────────────────────────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+}
+.tab {
+  padding: 10px 20px;
+  font-size: 0.86rem; font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: var(--transition);
+  user-select: none;
+}
+.tab:hover  { color: var(--white); }
+.tab.active { color: var(--teal); border-bottom-color: var(--teal); }
+
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ── Drop zone ─────────────────────────────────────────────────────────────── */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 40px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: var(--transition);
+  position: relative;
+}
+.drop-zone:hover, .drop-zone.dragging {
+  border-color: var(--teal);
+  background: var(--teal-dim);
+}
+.drop-zone input[type="file"] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer;
+}
+.drop-zone .drop-icon { font-size: 2rem; margin-bottom: 10px; }
+.drop-zone .drop-label { font-size: 0.9rem; color: var(--muted); }
+.drop-zone .drop-label strong { color: var(--teal); }
+
+/* ── Inputs ─────────────────────────────────────────────────────────────────── */
+.field-label {
+  display: block;
+  font-size: 0.78rem; font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 7px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.text-input {
+  width: 100%;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--white);
+  font-size: 0.9rem;
+  outline: none;
+  transition: var(--transition);
+}
+.text-input:focus { border-color: var(--teal); }
+.text-input::placeholder { color: var(--muted); }
+
+/* ── Buttons ───────────────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 22px;
+  border: none; border-radius: 7px;
+  font-size: 0.88rem; font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary  { background: var(--teal); color: #000; }
+.btn-primary:hover:not(:disabled)  { background: #00d4e8; }
+.btn-danger   { background: var(--danger); color: #fff; }
+.btn-ghost    { background: var(--bg-card); color: var(--white); border: 1px solid var(--border); }
+.btn-ghost:hover:not(:disabled) { background: var(--bg-hover); }
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+
+/* ── Toast / status ─────────────────────────────────────────────────────────── */
+.toast {
+  padding: 10px 16px; border-radius: 7px;
+  font-size: 0.84rem; margin-top: 14px;
+  display: none;
+  animation: fadeIn 0.2s ease;
+}
+.toast.show { display: block; }
+.toast.loading { background: var(--teal-dim); border: 1px solid var(--teal); color: var(--teal); }
+.toast.success { background: rgba(0,230,118,0.1); border: 1px solid var(--green); color: var(--green); }
+.toast.error   { background: rgba(255,79,110,0.1); border: 1px solid var(--danger); color: var(--danger); }
+
+@keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; } }
+
+/* Loading spinner */
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(0,190,210,0.3);
+  border-top-color: var(--teal);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+.spinner.active { display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Result panel ───────────────────────────────────────────────────────────── */
+.result-panel { margin-top: 22px; }
+.result-panel.hidden { display: none; }
+
+.result-image-wrap {
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+  text-align: center;
+}
+.result-image-wrap img {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+}
+
+/* ── Count cards ────────────────────────────────────────────────────────────── */
+.count-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.count-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  text-align: center;
+}
+.count-value {
+  font-family: var(--font-mono);
+  font-size: 2.2rem; font-weight: 700;
+  line-height: 1;
+  margin-bottom: 5px;
+}
+.count-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+
+.count-value.c-total    { color: var(--teal); }
+.count-value.c-finger   { color: var(--green); }
+.count-value.c-post     { color: var(--amber); }
+.count-value.c-juvenile { color: var(--orange); }
+.count-value.c-unknown  { color: var(--muted); }
+
+/* ── Batch result list ──────────────────────────────────────────────────────── */
+.batch-list {
+  max-height: 540px;
+  overflow-y: auto;
+  margin-top: 16px;
+}
+.batch-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.batch-item-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.batch-filename { font-size: 0.84rem; font-weight: 600; }
+.badge {
+  font-size: 0.72rem; font-weight: 700; padding: 3px 9px;
+  border-radius: 50px; letter-spacing: 0.05em;
+}
+.badge.ok  { background: rgba(0,230,118,0.15); color: var(--green); }
+.badge.err { background: rgba(255,79,110,0.15); color: var(--danger); }
+
+.batch-thumb { width: 100%; max-width: 180px; border-radius: 6px; margin-bottom: 10px; display: block; }
+.batch-counts {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+  font-size: 0.8rem;
+}
+.batch-counts span { color: var(--muted); }
+.batch-counts b { font-family: var(--font-mono); }
+
+/* ── Sidebar ────────────────────────────────────────────────────────────────── */
+.sidebar .card { margin-bottom: 0; }
+.sidebar .card + .card { margin-top: 20px; }
+
+.info-list { list-style: none; }
+.info-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.83rem; color: var(--muted);
+  display: flex; gap: 8px; align-items: flex-start;
+}
+.info-list li:last-child { border-bottom: none; }
+.info-list li::before { content: "›"; color: var(--teal); font-weight: 700; flex-shrink: 0; }
+
+/* ── Settings strip ─────────────────────────────────────────────────────────── */
+.settings-strip {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 24px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+.settings-strip .field-label { margin-bottom: 0; white-space: nowrap; }
+.settings-strip .text-input  { max-width: 380px; }
+.settings-strip .btn { padding: 8px 14px; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────────────────── -->
+<header class="app-header">
+  <div class="logo">
+    <!-- Simple fish SVG -->
+    <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M28 16c0 0-4-8-14-8C7 8 3 12 3 16s4 8 11 8c10 0 14-8 14-8z"
+            fill="none" stroke="#00bed2" stroke-width="2"/>
+      <circle cx="9" cy="14" r="1.5" fill="#00bed2"/>
+      <path d="M28 16l4-4v8l-4-4z" fill="#00bed2"/>
+    </svg>
+    Fingerling Counter
+  </div>
+  <div class="header-meta">
+    <div class="status-pill" id="apiStatus">
+      <span class="dot"></span>
+      <span id="apiStatusText">Connecting…</span>
+    </div>
+  </div>
+</header>
+
+<!-- ── API URL setting ──────────────────────────────────────────────────────── -->
+<div class="settings-strip">
+  <label class="field-label" for="apiUrlInput">API&nbsp;URL</label>
+  <input class="text-input" id="apiUrlInput" type="url"
+         placeholder="https://fingerling-counter-api.onrender.com"
+         title="Render backend URL">
+  <button class="btn btn-ghost" onclick="saveAndPing()">Connect</button>
+</div>
+
+<!-- ── Main layout ──────────────────────────────────────────────────────────── -->
+<main class="main-layout">
+
+  <!-- Left column: detection tabs -->
+  <section>
+    <div class="card">
+      <div class="card-title">Detection</div>
+
+      <div class="tabs">
+        <div class="tab active" data-tab="single">Single Image</div>
+        <div class="tab"       data-tab="batch">Batch</div>
+        <div class="tab"       data-tab="url">From URL</div>
+      </div>
+
+      <!-- ── Single image ─────────────────────────────────────────────────── -->
+      <div class="tab-pane active" id="tab-single">
+        <div class="drop-zone" id="singleDrop">
+          <input type="file" id="singleFile" accept="image/*">
+          <div class="drop-icon">🖼</div>
+          <div class="drop-label">
+            <strong>Choose an image</strong> or drag it here<br>
+            <small style="color:var(--muted)">JPEG · PNG · BMP · TIFF</small>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="singleBtn" onclick="detectSingle()" disabled>
+            <span class="spinner" id="singleSpinner"></span>
+            Analyse
+          </button>
+          <button class="btn btn-ghost" onclick="clearSingle()">Clear</button>
+        </div>
+        <div class="toast" id="singleToast"></div>
+
+        <!-- Result -->
+        <div class="result-panel hidden" id="singleResult">
+          <div class="result-image-wrap">
+            <img id="singleAnnotated" alt="Annotated result">
+          </div>
+          <div class="count-grid">
+            <div class="count-card">
+              <div class="count-value c-total"    id="s-total">0</div>
+              <div class="count-label">Total</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-finger"   id="s-fingerling">0</div>
+              <div class="count-label">Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-post"     id="s-post_fingerling">0</div>
+              <div class="count-label">Post-Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-juvenile" id="s-juvenile">0</div>
+              <div class="count-label">Juvenile</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── Batch images ──────────────────────────────────────────────────── -->
+      <div class="tab-pane" id="tab-batch">
+        <div class="drop-zone" id="batchDrop">
+          <input type="file" id="batchFiles" accept="image/*" multiple>
+          <div class="drop-icon">📁</div>
+          <div class="drop-label">
+            <strong>Select multiple images</strong> or drag them here<br>
+            <small id="batchSelectedLabel" style="color:var(--muted)">No files selected</small>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="batchBtn" onclick="detectBatch()" disabled>
+            <span class="spinner" id="batchSpinner"></span>
+            Analyse Batch
+          </button>
+          <button class="btn btn-ghost" onclick="clearBatch()">Clear</button>
+        </div>
+        <div class="toast" id="batchToast"></div>
+
+        <!-- Batch totals -->
+        <div class="result-panel hidden" id="batchSummary">
+          <div class="card-title" style="margin-top:16px">Batch Totals</div>
+          <div class="count-grid">
+            <div class="count-card">
+              <div class="count-value c-total"    id="bt-total">0</div>
+              <div class="count-label">Total</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-finger"   id="bt-fingerling">0</div>
+              <div class="count-label">Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-post"     id="bt-post_fingerling">0</div>
+              <div class="count-label">Post-Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-juvenile" id="bt-juvenile">0</div>
+              <div class="count-label">Juvenile</div>
+            </div>
+          </div>
+          <div class="batch-list" id="batchList"></div>
+        </div>
+      </div>
+
+      <!-- ── URL ──────────────────────────────────────────────────────────── -->
+      <div class="tab-pane" id="tab-url">
+        <label class="field-label" for="imageUrl">Image URL</label>
+        <input class="text-input" id="imageUrl" type="url"
+               placeholder="https://example.com/catfish.jpg">
+        <div class="btn-row">
+          <button class="btn btn-primary" id="urlBtn" onclick="detectUrl()">
+            <span class="spinner" id="urlSpinner"></span>
+            Fetch &amp; Analyse
+          </button>
+        </div>
+        <div class="toast" id="urlToast"></div>
+
+        <div class="result-panel hidden" id="urlResult">
+          <div class="result-image-wrap">
+            <img id="urlAnnotated" alt="Annotated result">
+          </div>
+          <div class="count-grid">
+            <div class="count-card">
+              <div class="count-value c-total"    id="u-total">0</div>
+              <div class="count-label">Total</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-finger"   id="u-fingerling">0</div>
+              <div class="count-label">Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-post"     id="u-post_fingerling">0</div>
+              <div class="count-label">Post-Fingerling</div>
+            </div>
+            <div class="count-card">
+              <div class="count-value c-juvenile" id="u-juvenile">0</div>
+              <div class="count-label">Juvenile</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Right column: sidebar -->
+  <aside class="sidebar">
+    <div class="card">
+      <div class="card-title">Model Info</div>
+      <div id="modelInfoContent" style="font-size:0.84rem; color:var(--muted)">
+        Waiting for connection…
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">How to Use</div>
+      <ul class="info-list">
+        <li>Set the Render API URL in the bar above and click <em>Connect</em></li>
+        <li>Upload a single image and click <em>Analyse</em> for instant counts</li>
+        <li>Use <em>Batch</em> to process many images at once and get totals by class</li>
+        <li><em>From URL</em> fetches and analyses any publicly accessible image URL</li>
+        <li>Annotated images show bounding boxes coloured by class</li>
+        <li>Fingerling&nbsp;🟢 · Post-Fingerling&nbsp;🟡 · Juvenile&nbsp;🟠</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Classes</div>
+      <div style="display:flex; flex-direction:column; gap:10px; font-size:0.85rem;">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="width:14px;height:14px;border-radius:3px;background:var(--green);flex-shrink:0"></span>
+          <div><strong>Fingerling</strong><br><span style="color:var(--muted)">Early growth stage</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="width:14px;height:14px;border-radius:3px;background:var(--amber);flex-shrink:0"></span>
+          <div><strong>Post-Fingerling</strong><br><span style="color:var(--muted)">Intermediate stage</span></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="width:14px;height:14px;border-radius:3px;background:var(--orange);flex-shrink:0"></span>
+          <div><strong>Juvenile</strong><br><span style="color:var(--muted)">Advanced pre-adult</span></div>
+        </div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'fc_api_url';
+
+function getApiUrl() {
+  return (
+    document.getElementById('apiUrlInput').value.trim().replace(/\/$/, '') ||
+    localStorage.getItem(STORAGE_KEY) ||
+    ''
+  );
+}
+
+function saveAndPing() {
+  const url = document.getElementById('apiUrlInput').value.trim().replace(/\/$/, '');
+  if (!url) return;
+  localStorage.setItem(STORAGE_KEY, url);
+  pingHealth(url);
+  fetchModelInfo(url);
+}
+
+// Restore saved URL on load
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    document.getElementById('apiUrlInput').value = saved;
+    pingHealth(saved);
+    fetchModelInfo(saved);
+  }
+});
+
+// ── Health + model info ──────────────────────────────────────────────────────
+async function pingHealth(base) {
+  const pill = document.getElementById('apiStatus');
+  const txt  = document.getElementById('apiStatusText');
+  pill.className = 'status-pill';
+  txt.textContent = 'Connecting…';
+  try {
+    const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(8000) });
+    const d = await r.json();
+    if (d.model_loaded) {
+      pill.className = 'status-pill ok';
+      txt.textContent = 'Model ready';
+    } else {
+      pill.className = 'status-pill err';
+      txt.textContent = 'Degraded — model not loaded';
+    }
+  } catch {
+    pill.className = 'status-pill err';
+    txt.textContent = 'Unreachable';
+  }
+}
+
+async function fetchModelInfo(base) {
+  const el = document.getElementById('modelInfoContent');
+  try {
+    const r = await fetch(`${base}/api/model/info`, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) { el.textContent = 'Model not ready.'; return; }
+    const d = await r.json();
+    el.innerHTML = `
+      <div style="margin-bottom:8px"><span style="color:var(--muted)">Type</span><br>
+        <strong>${d.type || '—'}</strong></div>
+      <div style="margin-bottom:8px"><span style="color:var(--muted)">Classes</span><br>
+        <strong>${(d.classes || []).map(c => c.replace(/_/g,' ')).join(' · ')}</strong></div>
+      <div><span style="color:var(--muted)">Confidence threshold</span><br>
+        <strong>${d.confidence_threshold ?? '—'}</strong></div>`;
+  } catch {
+    el.textContent = 'Could not fetch model info.';
+  }
+}
+
+// ── Tab switching ────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
+  });
+});
+
+// ── Toast helper ─────────────────────────────────────────────────────────────
+function toast(id, msg, type = 'loading') {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.className = `toast show ${type}`;
+  if (type !== 'loading') setTimeout(() => el.classList.remove('show'), 5000);
+}
+function hideToast(id) { document.getElementById(id).classList.remove('show'); }
+
+function setSpinner(id, on) {
+  document.getElementById(id).classList.toggle('active', on);
+}
+
+// ── Drag-and-drop ────────────────────────────────────────────────────────────
+['singleDrop','batchDrop'].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('dragging'); });
+  el.addEventListener('dragleave', () => el.classList.remove('dragging'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('dragging');
+    const input = el.querySelector('input[type="file"]');
+    if (id === 'singleDrop' && e.dataTransfer.files[0]) {
+      const dt = new DataTransfer();
+      dt.items.add(e.dataTransfer.files[0]);
+      input.files = dt.files;
+      onSingleFileChange();
+    } else if (id === 'batchDrop' && e.dataTransfer.files.length) {
+      const dt = new DataTransfer();
+      [...e.dataTransfer.files].filter(f => f.type.startsWith('image/')).forEach(f => dt.items.add(f));
+      input.files = dt.files;
+      onBatchFilesChange();
+    }
+  });
+});
+
+// ── Single image ─────────────────────────────────────────────────────────────
+document.getElementById('singleFile').addEventListener('change', onSingleFileChange);
+
+function onSingleFileChange() {
+  const file = document.getElementById('singleFile').files[0];
+  document.getElementById('singleBtn').disabled = !file;
+  if (file) {
+    document.querySelector('#singleDrop .drop-label').innerHTML =
+      `<strong>${escHtml(file.name)}</strong><br>
+       <small style="color:var(--muted)">${(file.size/1024).toFixed(1)} KB</small>`;
+  }
+}
+
+async function detectSingle() {
+  const base = getApiUrl();
+  if (!base) { toast('singleToast', 'Set the API URL first.', 'error'); return; }
+  const file = document.getElementById('singleFile').files[0];
+  if (!file) { toast('singleToast', 'Choose an image first.', 'error'); return; }
+
+  toast('singleToast', 'Analysing…');
+  setSpinner('singleSpinner', true);
+  document.getElementById('singleBtn').disabled = true;
+
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const r = await fetch(`${base}/api/detect/image`, { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const d = await r.json();
+    renderSingleResult(d);
+    hideToast('singleToast');
+  } catch (e) {
+    toast('singleToast', `Error: ${e.message}`, 'error');
+  } finally {
+    setSpinner('singleSpinner', false);
+    document.getElementById('singleBtn').disabled = false;
+  }
+}
+
+function renderSingleResult(d) {
+  const panel = document.getElementById('singleResult');
+  panel.classList.remove('hidden');
+  if (d.annotated_image) {
+    document.getElementById('singleAnnotated').src = `data:image/jpeg;base64,${d.annotated_image}`;
+  }
+  const c = d.counts || {};
+  ['total','fingerling','post_fingerling','juvenile'].forEach(k =>
+    document.getElementById(`s-${k}`).textContent = c[k] ?? 0);
+}
+
+function clearSingle() {
+  document.getElementById('singleFile').value = '';
+  document.getElementById('singleBtn').disabled = true;
+  document.getElementById('singleResult').classList.add('hidden');
+  document.querySelector('#singleDrop .drop-label').innerHTML =
+    '<strong>Choose an image</strong> or drag it here<br><small style="color:var(--muted)">JPEG · PNG · BMP · TIFF</small>';
+  hideToast('singleToast');
+}
+
+// ── Batch ────────────────────────────────────────────────────────────────────
+document.getElementById('batchFiles').addEventListener('change', onBatchFilesChange);
+
+function onBatchFilesChange() {
+  const files = document.getElementById('batchFiles').files;
+  document.getElementById('batchBtn').disabled = !files.length;
+  document.getElementById('batchSelectedLabel').textContent =
+    files.length ? `${files.length} file${files.length > 1 ? 's' : ''} selected` : 'No files selected';
+}
+
+async function detectBatch() {
+  const base = getApiUrl();
+  if (!base) { toast('batchToast', 'Set the API URL first.', 'error'); return; }
+  const files = document.getElementById('batchFiles').files;
+  if (!files.length) { toast('batchToast', 'Select at least one image.', 'error'); return; }
+
+  toast('batchToast', `Uploading ${files.length} image${files.length > 1 ? 's' : ''}…`);
+  setSpinner('batchSpinner', true);
+  document.getElementById('batchBtn').disabled = true;
+
+  try {
+    const fd = new FormData();
+    [...files].forEach(f => fd.append('files', f));
+    const r = await fetch(`${base}/api/detect/batch`, { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const d = await r.json();
+    renderBatchResult(d);
+    hideToast('batchToast');
+  } catch (e) {
+    toast('batchToast', `Error: ${e.message}`, 'error');
+  } finally {
+    setSpinner('batchSpinner', false);
+    document.getElementById('batchBtn').disabled = false;
+  }
+}
+
+function renderBatchResult(d) {
+  const summary = document.getElementById('batchSummary');
+  summary.classList.remove('hidden');
+
+  const bt = d.batch_totals || {};
+  ['total','fingerling','post_fingerling','juvenile'].forEach(k =>
+    document.getElementById(`bt-${k}`).textContent = bt[k] ?? 0);
+
+  const list = document.getElementById('batchList');
+  list.innerHTML = '';
+  (d.results || []).forEach(item => {
+    const ok = item.status === 'success';
+    const c  = item.counts || {};
+    list.innerHTML += `
+      <div class="batch-item">
+        <div class="batch-item-header">
+          <span class="batch-filename">${escHtml(item.filename)}</span>
+          <span class="badge ${ok ? 'ok' : 'err'}">${ok ? 'OK' : 'Error'}</span>
+        </div>
+        ${item.annotated_image ? `<img class="batch-thumb" src="data:image/jpeg;base64,${item.annotated_image}" alt="">` : ''}
+        ${ok ? `
+        <div class="batch-counts">
+          <div><span>Total</span> <b style="color:var(--teal)">${c.total ?? 0}</b></div>
+          <div><span>Fingerling</span> <b style="color:var(--green)">${c.fingerling ?? 0}</b></div>
+          <div><span>Post-Fingerling</span> <b style="color:var(--amber)">${c.post_fingerling ?? 0}</b></div>
+          <div><span>Juvenile</span> <b style="color:var(--orange)">${c.juvenile ?? 0}</b></div>
+        </div>` : `<div style="color:var(--danger);font-size:0.82rem">${escHtml(item.error || '')}</div>`}
+      </div>`;
+  });
+}
+
+function clearBatch() {
+  document.getElementById('batchFiles').value = '';
+  document.getElementById('batchBtn').disabled = true;
+  document.getElementById('batchSummary').classList.add('hidden');
+  document.getElementById('batchSelectedLabel').textContent = 'No files selected';
+  hideToast('batchToast');
+}
+
+// ── URL ──────────────────────────────────────────────────────────────────────
+async function detectUrl() {
+  const base = getApiUrl();
+  if (!base) { toast('urlToast', 'Set the API URL first.', 'error'); return; }
+  const url = document.getElementById('imageUrl').value.trim();
+  if (!url) { toast('urlToast', 'Enter an image URL.', 'error'); return; }
+
+  toast('urlToast', 'Fetching and analysing…');
+  setSpinner('urlSpinner', true);
+  document.getElementById('urlBtn').disabled = true;
+
+  try {
+    const r = await fetch(`${base}/api/detect/url`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const d = await r.json();
+
+    const panel = document.getElementById('urlResult');
+    panel.classList.remove('hidden');
+    if (d.annotated_image) {
+      document.getElementById('urlAnnotated').src = `data:image/jpeg;base64,${d.annotated_image}`;
+    }
+    const c = d.counts || {};
+    ['total','fingerling','post_fingerling','juvenile'].forEach(k =>
+      document.getElementById(`u-${k}`).textContent = c[k] ?? 0);
+    hideToast('urlToast');
+  } catch (e) {
+    toast('urlToast', `Error: ${e.message}`, 'error');
+  } finally {
+    setSpinner('urlSpinner', false);
+    document.getElementById('urlBtn').disabled = false;
+  }
+}
+
+// ── Utils ────────────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
